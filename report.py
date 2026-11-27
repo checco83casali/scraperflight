@@ -14,8 +14,13 @@ COLUMNS = ("checked_at", "trip_id", "search_id", "out_date", "ret_date", "price_
 
 
 def read_rows():
-    with sqlite3.connect(BASE / "prices.db") as con:
-        return con.execute(f"SELECT {','.join(COLUMNS)} FROM prices ORDER BY checked_at, price_total").fetchall()
+    try:
+        with sqlite3.connect(BASE / "prices.db") as con:
+            return con.execute(f"SELECT {','.join(COLUMNS)} FROM prices ORDER BY checked_at, price_total").fetchall()
+    except sqlite3.OperationalError as e:
+        if "no such table" not in str(e):
+            raise
+        return []  # prima installazione: nessuna rilevazione ancora
 
 
 def read_attempts():

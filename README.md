@@ -18,10 +18,7 @@ cd scraperflight
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 cp config.example.json config.json
-.venv/bin/python -c "import sqlite3, scraper; con = sqlite3.connect('prices.db'); scraper.init(con); con.commit()"
 ```
-
-L'ultimo comando crea il database dei prezzi: senza, alla prima installazione il sito va in errore.
 
 Crea il primo super-admin. L'opzione `--family` lo associa a una famiglia, necessaria per gestire i viaggi (solo minuscole, numeri e trattini):
 
@@ -136,3 +133,7 @@ Environment=COOKIE_SECURE=1
 ## File da non pubblicare
 
 `config.json`, i database, i log, i report e la chiave `vapid_private.pem` (creata automaticamente per le notifiche) sono già esclusi tramite `.gitignore`. Conserva una copia della chiave: se cambia, i dispositivi devono iscriversi di nuovo alle notifiche.
+
+## Licenza
+
+Distribuito con licenza [MIT](LICENSE).
