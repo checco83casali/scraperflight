@@ -265,7 +265,7 @@ function dailyPoints(rows) {
   return Object.keys(byDay).sort().map(d => ({x: Date.parse(d + 'T12:00'), y: byDay[d].reduce((a, b) => a + b, 0) / byDay[d].length}));
 }
 
-// Retta dei minimi quadrati sui prezzi giornalieri: una tendenza, non una previsione di mercato.
+// Retta dei minimi quadrati sui prezzi giornalieri.
 function trendLine(points) {
   const n = points.length;
   if (n < 4 || (points[n - 1].x - points[0].x) / DAY < MIN_DAYS - 1) return null;
@@ -273,7 +273,7 @@ function trendLine(points) {
   let sxy = 0, sxx = 0;
   for (const p of points) { sxy += (p.x - mx) * (p.y - my); sxx += (p.x - mx) ** 2; }
   if (!sxx) return null;
-  return {at: x => Math.max(0, my + sxy / sxx * (x - mx)), perWeek: sxy / sxx * DAY * 7};
+  return {at: x => Math.max(0, my + sxy / sxx * (x - mx))};
 }
 
 // Ricorrenza settimanale: di quanto il prezzo si scosta dalla tendenza a seconda del giorno in cui
@@ -299,15 +299,42 @@ function weekdayEffect(daily, fit) {
   return {eff, at, any: Object.values(eff).some(e => e.use), weeks: Math.min(...Object.values(n))};
 }
 
-// previsione completa: tendenza più, se c'è, la ricorrenza settimanale
+// Curva della tendenza. Sul passato è una regressione locale che segue i prezzi senza spigoli; oltre
+// l'ultimo dato parte dal livello recente e prosegue con la pendenza degli ultimi giorni, smorzata:
+// la curva si appiattisce invece di salire o scendere all'infinito. Ampiezze in giorni, scelte
+// confrontando le previsioni sullo storico raccolto.
+const LEVEL_BW = 0.7, SLOPE_BW = 10, DAMPING = 10;
+
+function localFit(points, x, bw) {   // retta pesata attorno a x: valore in x e pendenza al giorno
+  const u = points.map(p => (p.x - x) / DAY);
+  const near = Math.min(...u.map(Math.abs));  // pesi relativi al punto più vicino, per non azzerarli nei buchi
+  const w = u.map(d => Math.exp(-.5 * (d * d - near * near) / (bw * bw)));
+  const sw = w.reduce((a, b) => a + b, 0);
+  const mx = u.reduce((a, d, i) => a + w[i] * d, 0) / sw, my = points.reduce((a, p, i) => a + w[i] * p.y, 0) / sw;
+  let sxy = 0, sxx = 0;
+  points.forEach((p, i) => { sxy += w[i] * (u[i] - mx) * (p.y - my); sxx += w[i] * (u[i] - mx) ** 2; });
+  const slope = sxx > 1e-9 ? sxy / sxx : 0;
+  return {y: my - slope * mx, slope};
+}
+
+function trendCurve(points) {
+  const end = points.at(-1).x;
+  const level = localFit(points, end, LEVEL_BW).y, slope = localFit(points, end, SLOPE_BW).slope;
+  const at = x => Math.max(0, x <= end ? localFit(points, x, LEVEL_BW).y
+    : level + slope * DAMPING * (1 - Math.exp(-(x - end) / DAY / DAMPING)));
+  return {at, end};
+}
+
+// previsione completa: curva della tendenza più, se c'è, la ricorrenza settimanale
 function model(rows) {
   const daily = dailyPoints(rows);
-  const fit = trendLine(daily);
-  if (!fit) return null;
-  const wd = weekdayEffect(daily, fit);
-  const at = x => Math.max(0, fit.at(x) + (wd ? wd.at(x) : 0));
-  const mae = daily.reduce((a, p) => a + Math.abs(p.y - at(p.x)), 0) / daily.length;
-  return {at, fit, wd, daily, mae};
+  const line = trendLine(daily);   // la retta serve solo a isolare la ricorrenza settimanale
+  if (!line) return null;
+  const wd = weekdayEffect(daily, line);
+  const curve = trendCurve(daily);
+  // la ricorrenza si aggiunge solo al futuro: sul passato la curva segue già i prezzi
+  const at = x => Math.max(0, curve.at(x) + (wd && x > curve.end ? wd.at(x) : 0));
+  return {at, wd, daily};
 }
 
 // la tendenza non ha senso oltre la partenza: lì il prezzo non serve più
@@ -322,9 +349,10 @@ function backtest(rows, lastX) {
   return {guess: Math.round(m.at(today.x)), real: Math.round(today.y), err: Math.round(m.at(today.x) - today.y)};
 }
 
-function dayLine(m, from, to) {   // un punto al giorno: con la ricorrenza la linea ondeggia
+function dayLine(m, from, to) {   // un punto al giorno, raccordati in una curva dal grafico
   const out = [];
-  for (let x = from; x <= to + 1; x += DAY) out.push({x: Math.min(x, to), y: Math.round(m.at(x))});
+  for (let x = from; x < to; x += DAY) out.push({x, y: Math.round(m.at(x))});
+  out.push({x: to, y: Math.round(m.at(to))});   // sempre fino in fondo: tendenza e previsione si toccano
   return out;
 }
 
@@ -368,12 +396,11 @@ function trendChart(series, allRows, pp, thr) {
 
   if (toggle) { toggle.closest('.tgl').hidden = !fits.length; toggle.onchange = () => trendChart(series, allRows, pp, thr); }
   if (note) {
-    const err = fits.length ? Math.round(fits.reduce((a, f) => a + f.mae, 0) / fits.length) : 0;
     const bts = fits.map(f => backtest(f.s.rows, lastX)).filter(Boolean);
     let txt = '';
     if (!fits.length) txt = ` La tendenza compare dopo ${MIN_DAYS} giorni di rilevazioni.`;
     else if (show) {
-      txt = ` Il tratteggio è la tendenza dei dati raccolti, proiettata fino al ${dayMs(maxX)}: sui giorni già passati sbaglia in media di ${eur(err)}.`;
+      txt = ` Le curve tratteggiate seguono i dati raccolti e proiettano l'andamento recente fino al ${dayMs(maxX)}, attenuandolo giorno dopo giorno: è un'indicazione, non una certezza.`;
       if (bts.length === 1) txt += ` Una settimana fa prevedeva ${eur(bts[0].guess)} per oggi, e il prezzo è ${eur(bts[0].real)}: ha sbagliato di ${eur(Math.abs(bts[0].err))}.`;
       else if (bts.length) txt += ` La previsione di una settimana fa sbagliava in media di ${eur(Math.round(bts.reduce((a, b) => a + Math.abs(b.err), 0) / bts.length))} sul prezzo di oggi.`;
     }
@@ -396,7 +423,7 @@ function renderWeekdays(el, wds) {
   el.innerHTML = `<p class="hint">Quanto si scosta il prezzo dalla tendenza secondo il giorno in cui rilevo, su ${weeks} ${weeks === 1 ? 'settimana' : 'settimane'}.
     ${some ? 'In colore i giorni con uno scostamento troppo grande per essere casuale: solo quelli entrano nella previsione.'
       : weeks < MIN_WEEKS ? `Servono almeno ${MIN_WEEKS} rilevazioni dello stesso giorno perché uno scostamento sia attendibile: per ora sono numeri da guardare.`
-      : 'Nessun giorno si distingue dal rumore: la previsione resta una retta.'}</p>
+      : 'Nessun giorno si distingue dal rumore: la previsione non ha oscillazioni settimanali.'}</p>
     <div class="wdrow">${WD_ORDER.map(cell).join('')}</div>`;
 }
 
