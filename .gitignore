@@ -1,0 +1,19 @@
+# ambiente e cache
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# segreti
+*.pem
+*.key
+.env*
+
+# dati, configurazione locale e file generati
+*.db
+*.db-*
+config.json
+config.tmp
+prices.csv
+report.html
+*.log

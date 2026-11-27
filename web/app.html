@@ -1,0 +1,879 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scraperflight</title>
+<link rel="icon" type="image/png" href="/icons/favicon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="theme-color" content="#050912">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Scraperflight">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--text:#14171f;--muted:#667085;--faint:#8792a4;--line:#e4e7ec;--accent:#2563eb;--accent-soft:#e8f0ff;--bar:#bfd0f7;--good:#12805c;--good-soft:#e3f6ee;--bad:#b42318;--bad-soft:#fdecea;--shadow:0 1px 2px rgba(16,24,40,.06),0 4px 16px rgba(16,24,40,.04)}
+@media (prefers-color-scheme:dark){:root{--bg:#0d0f14;--card:#161a22;--text:#eceef3;--muted:#9aa4b5;--faint:#7d879a;--line:#272d39;--accent:#7aa7ff;--accent-soft:#1c2842;--bar:#33426b;--good:#4ade80;--good-soft:#12301f;--bad:#f87171;--bad-soft:#3a1717;--shadow:none}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1040px;margin:0 auto;padding:16px 20px calc(72px + env(safe-area-inset-bottom))}
+/* barra in alto: resta visibile mentre si scorre */
+.appbar{position:sticky;top:0;z-index:30;background:var(--bg);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+@supports (backdrop-filter:blur(1px)){.appbar{background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:saturate(1.6) blur(12px)}}
+.bar{max-width:1040px;margin:0 auto;padding:9px 20px;display:flex;align-items:center;gap:10px}
+h1{font-size:19px;letter-spacing:-.02em;margin:0;white-space:nowrap}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand img{width:34px;height:34px;border-radius:9px;display:block;flex:none}
+.sub{color:var(--muted);font-size:13px;margin:0 0 14px}
+.actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+.iconbtn{width:38px;height:38px;padding:0;flex:none;display:grid;place-items:center;border-radius:50%;font-size:15px;line-height:1}
+.iconbtn.avatar{background:var(--accent);border-color:var(--accent);color:#fff;font-size:13px;font-weight:700;letter-spacing:.02em}
+.spin{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+/* menu dell'utente */
+.menu{position:fixed;z-index:40;right:10px;top:calc(env(safe-area-inset-top) + 56px);width:min(270px,calc(100vw - 20px));background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 44px rgba(0,0,0,.22);padding:6px;display:grid;gap:1px}
+.menu[hidden]{display:none}
+.menu .who{padding:10px 12px;border-bottom:1px solid var(--line);margin-bottom:4px;font-size:13px;color:var(--muted);line-height:1.35}
+.menu .who b{display:block;color:var(--text);font-size:15px}
+.menu button{width:100%;text-align:left;border:0;background:none;padding:11px 12px;border-radius:10px;font-weight:500;font-size:14px}
+.menu button:hover,.menu button:focus-visible{background:var(--accent-soft);color:var(--accent)}
+/* messaggio temporaneo in basso */
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));z-index:50;background:var(--text);color:var(--bg);padding:11px 18px;border-radius:999px;font-size:14px;font-weight:600;box-shadow:0 10px 34px rgba(0,0,0,.3);max-width:calc(100vw - 32px);text-align:center}
+.toast[hidden]{display:none}
+.toast.bad{background:var(--bad);color:#fff}
+button,.btn{font:inherit;font-size:14px;font-weight:600;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);padding:8px 14px}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.danger{color:var(--bad)}
+button:disabled{opacity:.55;cursor:default}
+.scroller{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;scroll-snap-type:x proximity;scrollbar-width:none;overscroll-behavior-x:contain}
+.scroller::-webkit-scrollbar{display:none}
+.scroller>*{flex:0 0 auto;scroll-snap-align:start}
+.tabs{margin-bottom:10px}
+.tab{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:10px 16px;box-shadow:var(--shadow);white-space:nowrap;min-width:180px;font-weight:400}
+.tab b{font-size:15px}.tab span{font-size:13px;color:var(--muted);font-weight:400}
+.tab[aria-selected=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft),var(--shadow)}
+.tab[aria-selected=true] b{color:var(--accent)}
+.chips{margin-bottom:16px}
+.vchip{border-radius:14px;padding:7px 14px;font-weight:500;text-align:left;display:flex;flex-direction:column;gap:1px}
+.vchip small{color:var(--muted);margin-left:6px;font-weight:400}
+.vchip.off,.ocard.off{opacity:.55;border-style:dashed;background:transparent;box-shadow:none;cursor:not-allowed;color:var(--faint)}
+.ocard.off:hover{border-color:var(--line)}
+.vchip .vdates,.faint{font-size:12px;font-weight:400;color:var(--faint)}
+.vchip[aria-selected=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.vchip[aria-selected=true] .vdates{color:var(--accent);opacity:.7}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px;box-shadow:var(--shadow)}
+.meta{color:var(--muted);font-size:14px;margin:0 0 14px}
+.hero{display:flex;flex-wrap:wrap;gap:24px 40px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.hero .lbl{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--accent)}
+.hero .price{font-size:52px;font-weight:800;letter-spacing:-.03em;line-height:1.05;margin:4px 0}
+.hero .pp{color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:4px;border-radius:999px;font-size:13px;font-weight:600;padding:2px 10px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.chip.good{background:var(--good-soft);color:var(--good)}.chip.bad{background:var(--bad-soft);color:var(--bad)}.chip.flat{background:var(--line);color:var(--muted)}
+.legs{flex:1;min-width:280px;max-width:520px;display:grid;gap:10px}
+.leg{display:grid;grid-template-columns:78px 1fr;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:12px}
+.leg .k{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.leg .t{font-size:20px;font-weight:700;letter-spacing:-.01em}
+.leg .d{font-size:13px;color:var(--muted);font-weight:400}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:14px}
+.kpi .l{color:var(--muted);font-size:13px}
+.kpi .v{font-size:28px;font-weight:750;letter-spacing:-.02em;margin-top:2px}
+.kpi .n{color:var(--muted);font-size:13px}
+.up{color:var(--bad)}.down{color:var(--good)}
+h2{font-size:17px;margin:0 0 4px}
+.chead{display:flex;align-items:baseline;gap:12px;justify-content:space-between;flex-wrap:wrap}
+.tgl{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);white-space:nowrap}
+.tgl[hidden]{display:none}
+.wd{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.wd[hidden]{display:none}
+.wd .hint{margin:0 0 10px}
+.wdrow{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}
+.wdrow div{font-size:12px;color:var(--muted)}
+.wdrow b{display:block;font-size:14px;font-weight:700;color:var(--text)}
+.wdrow b.faint{color:var(--faint);font-weight:500}
+.hint{color:var(--muted);font-size:14px;margin:0 0 12px}
+.ogrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-bottom:14px}
+.ocard{cursor:pointer;text-align:left;font-weight:400;display:block;width:100%}
+.ocard:hover{border-color:var(--accent)}
+.ocard .ttl{font-weight:700}.ocard .rt{color:var(--muted);font-size:13px}
+.ocard .p{font-size:32px;font-weight:800;letter-spacing:-.02em;margin:6px 0 0}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:26px 0 10px}
+.toolbar label{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:7px 12px;cursor:pointer}
+.toolbar h2{flex:1;margin:0}
+select,input{font:inherit;font-size:14px;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 10px}
+label{font-size:14px}
+.tablewrap{overflow-x:auto;padding:6px 8px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:12px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+tr:last-child td{border-bottom:0}
+td.price{font-weight:750;font-size:17px}
+td small{display:block;color:var(--muted);font-size:12px;font-weight:400}
+tr.best td{background:var(--accent-soft)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%}
+.vbadge{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border:1px solid var(--line);border-radius:999px;font-size:12px;white-space:nowrap}
+.vbadge .dot{width:9px;height:9px}
+tr.best td:first-child{border-radius:10px 0 0 10px}tr.best td:last-child{border-radius:0 10px 10px 0}
+.empty{color:var(--muted);padding:28px;text-align:center}
+dialog{border:1px solid var(--line);border-radius:18px;background:var(--bg);color:var(--text);width:min(760px,calc(100vw - 24px));max-height:88vh;padding:0;box-shadow:0 20px 60px rgba(0,0,0,.35);overscroll-behavior:contain}
+dialog[open]{display:flex;flex-direction:column}
+.dbody{overflow-y:auto}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.dhead{display:flex;justify-content:space-between;align-items:center;padding:16px 22px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:1}
+.dhead h2{margin:0;font-size:20px}
+.dbody{padding:18px 22px calc(26px + env(safe-area-inset-bottom));display:grid;gap:16px}
+.dtabs{display:flex;gap:6px;padding:10px 22px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.dtab{flex:none;border-radius:999px;padding:6px 14px;font-size:13px}
+.dtab[aria-selected=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.mtrip .mh{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.vrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.vrow .vd{font-size:13px;color:var(--muted)}
+details{margin-top:10px}summary{cursor:pointer;font-weight:600;color:var(--accent)}
+form{display:grid;gap:12px;margin-top:12px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.row label,.drow label{display:grid;gap:3px;color:var(--muted);font-size:12px;font-weight:600}
+.row input[maxlength="3"]{width:80px;text-transform:uppercase}
+.drow{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--card);margin-bottom:8px}
+.air{display:flex;gap:6px 14px;flex-wrap:wrap}.air label{color:var(--text);font-weight:400;font-size:14px;display:flex;gap:5px;align-items:center}
+.err{color:var(--bad);font-size:14px;min-height:1em}
+.note{font-size:13px;color:var(--muted)}
+.sect{border-top:1px solid var(--line);padding-top:14px}
+.sect:first-child,.sect[data-pane]{border-top:0;padding-top:0}
+.sect[hidden]{display:none}
+.sect h3{margin:0 0 6px;font-size:15px}
+.trow{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}
+.trow input[type=number]{width:120px}
+.ok{color:var(--good);font-size:14px;min-height:1em}
+.pill{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);margin-left:6px}
+table.plain th,table.plain td{padding:8px 10px;font-size:14px}
+@media (max-width:760px){
+  main{padding-left:14px;padding-right:14px}
+  .bar{padding:9px 14px}
+  .hero .price{font-size:40px}
+  .tab{min-width:150px;padding:9px 13px}.tab b{font-size:14px}.tab span{font-size:12px}
+  .card{padding:16px 15px;border-radius:14px}
+  .ogrid{grid-template-columns:1fr;gap:10px}
+  .ocard.off{padding:12px 14px}
+  .kpis{grid-template-columns:1fr 1fr;gap:10px}.kpi .v{font-size:22px}
+  .toolbar{margin:22px 0 10px}.toolbar h2{flex:1 0 100%}
+  .toolbar select{flex:1;min-width:0}
+  /* le offerte diventano schede: niente scorrimento in orizzontale */
+  .tablewrap{overflow:visible;padding:0;background:none;border:0;box-shadow:none}
+  table,tbody,tr,td{display:block;width:100%}
+  thead{display:none}
+  tr{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px;box-shadow:var(--shadow)}
+  tr.best{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft),var(--shadow)}
+  tr.best td{background:none}
+  tr.best td:first-child,tr.best td:last-child{border-radius:0}
+  td{border:0;padding:6px 0;white-space:normal;display:grid;grid-template-columns:84px 1fr;column-gap:12px;row-gap:1px;align-items:baseline;text-align:right}
+  td:empty{display:none}
+  td::before{content:attr(data-l);grid-column:1;text-align:left;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em;font-weight:700}
+  td small{grid-column:2;text-align:right}
+  td .vbadge{justify-self:end}
+  td.price{font-size:24px;border-bottom:1px solid var(--line);padding-bottom:9px;margin-bottom:4px}
+  td.price::before{font-size:11px}
+  .empty{padding:20px}
+  dialog{width:100vw;max-width:100vw;max-height:92vh;margin:0 0 0 0;position:fixed;left:0;right:0;bottom:0;top:auto;border-radius:20px 20px 0 0;border-bottom:0}
+  .dhead,.dtabs{padding-left:16px;padding-right:16px}
+  .dbody{padding-left:16px;padding-right:16px}
+  .row>label,.drow>label{flex:1;min-width:140px}
+  .trow{align-items:flex-start}
+}
+</style></head><body>
+<div class="appbar"><div class="bar">
+  <div class="brand"><img src="/icons/logo.png" alt="" width="34" height="34"><h1>Scraperflight</h1></div>
+  <div class="actions"></div>
+</div></div>
+<nav class="menu" id="menu" hidden aria-label="Menu utente"></nav>
+<main>
+<p class="sub" id="updated"></p>
+<div class="tabs scroller" id="tabs"></div>
+<div class="chips scroller" id="chips"></div>
+<section id="panel"></section>
+</main>
+<div class="toast" id="toast" hidden role="status"></div>
+<dialog id="dlg"><div class="dhead"><h2>Gestisci viaggi</h2><button id="dclose">Chiudi</button></div><div class="dbody" id="dbody"></div></dialog>
+<dialog id="dlg2"><div class="dhead"><h2 id="d2title"></h2><button id="d2close">Chiudi</button></div><div class="dbody" id="d2body"></div></dialog>
+<script>
+const TRIPS = __DATA__;
+let CONFIG = __CONFIG__;
+const EDITABLE = __EDITABLE__;
+const ME = __ME__;
+const AIRLINES = [['U2','easyJet'],['FR','Ryanair'],['VY','Vueling'],['W6','Wizz Air'],['V7','Volotea'],['3O','Air Arabia'],['AT','Royal Air Maroc'],['EW','Eurowings']];
+const DEFAULT_AIR = ['U2','FR','VY','W6','V7'];
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur = n => n == null ? '–' : n.toLocaleString('it-IT', {maximumFractionDigits: 0}) + ' €';
+const day = d => new Date(d + 'T12:00').toLocaleDateString('it-IT', {day: 'numeric', month: 'short'});
+const dayW = d => new Date(d + 'T12:00').toLocaleDateString('it-IT', {weekday: 'short', day: 'numeric', month: 'short'});
+const arrow = r => esc((r || '').replace(/ > /g, ' → '));
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const COLORS = ['--accent', '--good', '--bad', '--muted', '#d97706', '#7c3aed', '#0891b2', '#db2777'];
+const colorOf = i => { const c = COLORS[i % COLORS.length]; return c.startsWith('--') ? css(c) : c; };
+const key = r => [r.out_date, r.departure, r.airlines, r.ret_date, r.ret_departure || ''].join('|');
+const CITY = {MXP:'Milano MXP',BGY:'Milano BGY',LIN:'Milano LIN',BLQ:'Bologna',FCO:'Roma FCO',CIA:'Roma CIA',VCE:'Venezia',TSF:'Venezia TSF',TRN:'Torino',NAP:'Napoli',PSA:'Pisa',FLR:'Firenze',BRI:'Bari',CTA:'Catania',PMO:'Palermo',CAG:'Cagliari',VRN:'Verona',
+  RAK:'Marrakech',CMN:'Casablanca',FEZ:'Fès',TNG:'Tangeri',AGA:'Agadir',TUN:'Tunisi',BCN:'Barcellona',MAD:'Madrid',LIS:'Lisbona',OPO:'Porto',CDG:'Parigi CDG',ORY:'Parigi ORY',LHR:'Londra LHR',LGW:'Londra LGW',STN:'Londra STN',
+  AMS:'Amsterdam',BER:'Berlino',VIE:'Vienna',ATH:'Atene',DXB:'Dubai',CAI:'Il Cairo',IST:'Istanbul',PRG:'Praga',BUD:'Budapest',DUB:'Dublino'};
+const city = c => CITY[c] || c;
+const fmtDates = v => v.dates.map(d => `${day(d.out)} → ${day(d.ret)}${d.out_from_hour != null ? ' · dalle ' + String(d.out_from_hour).padStart(2, '0') + ':00' : ''}`).join(' · ');
+// ordine dei viaggi: partenza più vicina per prima; a parità, ritorno più lontano (viaggi più lunghi prima)
+const tripOrder = (a, b) => a.out.localeCompare(b.out) || b.ret.localeCompare(a.ret);
+const firstDate = v => [...v.dates].sort(tripOrder)[0];
+const byDeparture = vs => [...vs].sort((a, b) => tripOrder(firstDate(a), firstDate(b)) || a.label.localeCompare(b.label));
+const fullName = v => `${v.label} · ${v.dates.map(d => day(d.out) + '→' + day(d.ret)).join(', ')}`;
+const legPrice = p => p == null ? '' : `<small class="leg-price">solo tratta: ${eur(p)}</small>`;
+const stopsTxt = r => (r.stops ? `${r.stops} scalo` : 'diretto') + (r.kind === 'separati' ? ' · biglietti separati' : '');
+let chart = null, tripId = null, viewId = 'overview';
+
+// ultima rilevazione di ogni giorno, per non contare più volte le esecuzioni ripetute
+function lastRunPerDay(rows) {
+  const last = {};
+  rows.forEach(r => { const d = r.checked_at.slice(0, 10); if (!last[d] || r.checked_at > last[d]) last[d] = r.checked_at; });
+  return rows.filter(r => last[r.checked_at.slice(0, 10)] === r.checked_at);
+}
+const minBy = rows => rows.reduce((a, r) => (a == null || r.price_total < a.price_total ? r : a), null);
+function summary(v) {
+  const rows = lastRunPerDay(v.rows);
+  const run = rows.reduce((a, r) => r.checked_at > a ? r.checked_at : a, '');
+  const latest = rows.filter(r => r.checked_at === run);
+  return {rows, run, latest, best: minBy(latest)};
+}
+const tripBest = t => minBy(t.variants.filter(v => !v.unavailable).map(v => summary(v).best).filter(Boolean));
+function trendChip(delta, since) {
+  if (delta == null) return '<span class="chip">prima rilevazione</span>';
+  if (delta === 0) return `<span class="chip flat">invariato da ${since}</span>`;
+  return `<span class="chip ${delta > 0 ? 'bad' : 'good'}">${delta > 0 ? '▲' : '▼'} ${eur(Math.abs(delta))} da ${since}</span>`;
+}
+function drawChart(type, labels, datasets, opts) {
+  if (chart) chart.destroy();
+  Chart.defaults.color = css('--muted');
+  Chart.defaults.font.family = 'system-ui,-apple-system,sans-serif';
+  chart = new Chart(document.getElementById('c'), {type, data: {labels, datasets}, options: Object.assign({maintainAspectRatio: false}, opts)});
+}
+
+// ---------- grafico dell'andamento (un punto per ogni rilevazione) ----------
+const runList = rows => [...new Set(rows.map(r => r.checked_at))].sort();
+const DAY = 86400000;
+const dayMs = ms => new Date(ms).toLocaleDateString('it-IT', {day: 'numeric', month: 'short'});
+const trendHint = rows => runList(rows).length > 1 ? 'Prezzo più basso trovato a ogni rilevazione.' : "Per ora c'è una sola rilevazione: l'andamento si forma con le prossime.";
+const seriesPoints = rows => runList(rows).map(run => ({x: Date.parse(run), y: minBy(rows.filter(r => r.checked_at === run)).price_total}));
+const WD = ['dom', 'lun', 'mar', 'mer', 'gio', 'ven', 'sab'];      // indici di Date.getDay()
+const WD_ORDER = [1, 2, 3, 4, 5, 6, 0];                            // da lunedì a domenica
+const MIN_DAYS = 7, SHOW_WEEKS = 2, MIN_WEEKS = 3, SIGMA = 3, HORIZON = 14;
+
+// un valore per giornata: media dei minimi delle rilevazioni di quel giorno, così giorni con più
+// rilevazioni non risultano più economici solo perché sono stati guardati più volte
+function dailyPoints(rows) {
+  const byDay = {};
+  runList(rows).forEach(run => (byDay[run.slice(0, 10)] ||= []).push(minBy(rows.filter(r => r.checked_at === run)).price_total));
+  return Object.keys(byDay).sort().map(d => ({x: Date.parse(d + 'T12:00'), y: byDay[d].reduce((a, b) => a + b, 0) / byDay[d].length}));
+}
+
+// Retta dei minimi quadrati sui prezzi giornalieri: una tendenza, non una previsione di mercato.
+function trendLine(points) {
+  const n = points.length;
+  if (n < 4 || (points[n - 1].x - points[0].x) / DAY < MIN_DAYS - 1) return null;
+  const mx = points.reduce((a, p) => a + p.x, 0) / n, my = points.reduce((a, p) => a + p.y, 0) / n;
+  let sxy = 0, sxx = 0;
+  for (const p of points) { sxy += (p.x - mx) * (p.y - my); sxx += (p.x - mx) ** 2; }
+  if (!sxx) return null;
+  return {at: x => Math.max(0, my + sxy / sxx * (x - mx)), perWeek: sxy / sxx * DAY * 7};
+}
+
+// Ricorrenza settimanale: di quanto il prezzo si scosta dalla tendenza a seconda del giorno in cui
+// rilevo. Entra nella previsione solo se lo scostamento supera SIGMA volte il suo errore standard,
+// altrimenti due lunedì fortunati basterebbero a inventare uno schema. La soglia è alta perché i
+// giorni confrontati sono 7: con 1,5 sigma il caso produceva uno schema inesistente nel 60% delle
+// prove, con 3 sigma scende sotto il 5% (misurato su dati casuali).
+function weekdayEffect(daily, fit) {
+  if (!fit || daily.length < SHOW_WEEKS * 7) return null;
+  const res = daily.map(p => ({w: new Date(p.x).getDay(), e: p.y - fit.at(p.x)}));
+  const mean = {}, n = {};
+  for (let w = 0; w < 7; w++) {
+    const g = res.filter(r => r.w === w);
+    n[w] = g.length;
+    mean[w] = g.length ? g.reduce((a, r) => a + r.e, 0) / g.length : 0;
+  }
+  const df = res.length - 7;  // rumore residuo dentro ogni giorno della settimana
+  const sd = df > 0 ? Math.sqrt(res.reduce((a, r) => a + (r.e - mean[r.w]) ** 2, 0) / df) : 0;
+  const eff = {};
+  for (let w = 0; w < 7; w++)
+    eff[w] = {mean: mean[w], n: n[w], use: n[w] >= MIN_WEEKS && sd > 0 && Math.abs(mean[w]) > SIGMA * sd / Math.sqrt(n[w])};
+  const at = x => { const e = eff[new Date(x).getDay()]; return e && e.use ? e.mean : 0; };
+  return {eff, at, any: Object.values(eff).some(e => e.use), weeks: Math.min(...Object.values(n))};
+}
+
+// previsione completa: tendenza più, se c'è, la ricorrenza settimanale
+function model(rows) {
+  const daily = dailyPoints(rows);
+  const fit = trendLine(daily);
+  if (!fit) return null;
+  const wd = weekdayEffect(daily, fit);
+  const at = x => Math.max(0, fit.at(x) + (wd ? wd.at(x) : 0));
+  const mae = daily.reduce((a, p) => a + Math.abs(p.y - at(p.x)), 0) / daily.length;
+  return {at, fit, wd, daily, mae};
+}
+
+// la tendenza non ha senso oltre la partenza: lì il prezzo non serve più
+const departureMs = rows => Math.min(...rows.map(r => Date.parse(r.out_date + 'T12:00')));
+
+// Verifica onesta: rifaccio tutto usando solo i dati fino a una settimana fa e confronto con oggi.
+function backtest(rows, lastX) {
+  const cut = lastX - 7 * DAY;
+  const m = model(rows.filter(r => Date.parse(r.checked_at) <= cut));
+  if (!m) return null;
+  const today = dailyPoints(rows).at(-1);
+  return {guess: Math.round(m.at(today.x)), real: Math.round(today.y), err: Math.round(m.at(today.x) - today.y)};
+}
+
+function dayLine(m, from, to) {   // un punto al giorno: con la ricorrenza la linea ondeggia
+  const out = [];
+  for (let x = from; x <= to + 1; x += DAY) out.push({x: Math.min(x, to), y: Math.round(m.at(x))});
+  return out;
+}
+
+function trendChart(series, allRows, pp, thr) {
+  const toggle = document.getElementById('fc'), note = document.getElementById('fcnote'), wdBox = document.getElementById('wdays');
+  const live = series.map((s, i) => ({...s, color: colorOf(i), pts: seriesPoints(s.rows)})).filter(s => s.pts.length);
+  if (!live.length) return;
+  const lastX = Math.max(...live.map(s => s.pts.at(-1).x));
+  const fits = live.map(s => {
+    const m = model(s.rows);
+    if (!m) return null;
+    const end = Math.min(lastX + HORIZON * DAY, departureMs(s.rows));
+    return end > lastX ? {...m, s, end} : null;
+  }).filter(Boolean);
+  const show = fits.length && (!toggle || toggle.checked);
+  const maxX = show ? Math.max(...fits.map(f => f.end)) : lastX;
+  const minX = Math.min(...live.map(s => s.pts[0].x));
+
+  const datasets = live.map(s => ({
+    label: s.label, data: s.pts, borderColor: s.color, backgroundColor: s.color,
+    borderWidth: 2.5, cubicInterpolationMode: 'monotone',
+    pointRadius: s.pts.length > 200 ? 0 : s.pts.length > 40 ? 1.8 : 3,  // punti leggeri, invisibili solo se sono troppi
+    pointHoverRadius: 5, pointBorderWidth: 0, order: 1,
+  }));
+  if (show) fits.forEach(f => {
+    const base = {fc: true, borderColor: f.s.color, borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 0, order: 3, cubicInterpolationMode: 'monotone'};
+    datasets.push({...base, label: `Tendenza · ${f.s.label}`, borderDash: [2, 4], data: dayLine(f, f.daily[0].x, lastX)});
+    datasets.push({...base, label: `Previsione · ${f.s.label}`, borderDash: [7, 5], data: dayLine(f, lastX, f.end)});
+  });
+  if (thr) datasets.push({label: 'Soglia avviso', fc: true, data: [{x: minX, y: thr}, {x: maxX, y: thr}],
+                          borderColor: css('--good'), borderDash: [6, 6], borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 0});
+
+  drawChart('line', null, datasets, {interaction: {mode: 'nearest', intersect: false},
+    plugins: {legend: {display: live.length > 1, position: 'bottom',
+                       labels: {filter: (it, d) => !d.datasets[it.datasetIndex].fc, usePointStyle: true, boxWidth: 8}},
+              tooltip: {callbacks: {title: i => new Date(i[0].parsed.x).toLocaleString('it-IT', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}),
+                                    label: c => `${c.dataset.label}: ${eur(c.parsed.y)}${c.dataset.fc ? '' : ` (${pp(c.parsed.y)} a persona)`}`}}},
+    scales: {y: {beginAtZero: true, ticks: {callback: x => eur(x)}, grid: {color: css('--line')}},
+             x: {type: 'linear', min: minX, max: maxX, grid: {display: false},
+                 ticks: {maxTicksLimit: 7, autoSkip: true, maxRotation: 0, callback: dayMs}}}});
+
+  if (toggle) { toggle.closest('.tgl').hidden = !fits.length; toggle.onchange = () => trendChart(series, allRows, pp, thr); }
+  if (note) {
+    const err = fits.length ? Math.round(fits.reduce((a, f) => a + f.mae, 0) / fits.length) : 0;
+    const bts = fits.map(f => backtest(f.s.rows, lastX)).filter(Boolean);
+    let txt = '';
+    if (!fits.length) txt = ` La tendenza compare dopo ${MIN_DAYS} giorni di rilevazioni.`;
+    else if (show) {
+      txt = ` Il tratteggio è la tendenza dei dati raccolti, proiettata fino al ${dayMs(maxX)}: sui giorni già passati sbaglia in media di ${eur(err)}.`;
+      if (bts.length === 1) txt += ` Una settimana fa prevedeva ${eur(bts[0].guess)} per oggi, e il prezzo è ${eur(bts[0].real)}: ha sbagliato di ${eur(Math.abs(bts[0].err))}.`;
+      else if (bts.length) txt += ` La previsione di una settimana fa sbagliava in media di ${eur(Math.round(bts.reduce((a, b) => a + Math.abs(b.err), 0) / bts.length))} sul prezzo di oggi.`;
+    }
+    note.textContent = txt;
+  }
+  if (wdBox) renderWeekdays(wdBox, show ? fits.map(f => f.wd).filter(Boolean) : []);
+}
+
+function renderWeekdays(el, wds) {
+  if (!wds.length) { el.hidden = true; return; }
+  el.hidden = false;
+  const weeks = Math.min(...wds.map(w => w.weeks));
+  const cell = w => {
+    const parts = wds.map(x => x.eff[w]).filter(e => e.n);
+    if (!parts.length) return '<div><b>–</b>' + WD[w] + '</div>';
+    const v = Math.round(parts.reduce((a, e) => a + e.mean, 0) / parts.length), on = parts.some(e => e.use);
+    return `<div><b class="${on ? (v < 0 ? 'down' : 'up') : 'faint'}">${v > 0 ? '+' : ''}${v} €</b>${WD[w]}</div>`;
+  };
+  const some = wds.some(w => w.any);
+  el.innerHTML = `<p class="hint">Quanto si scosta il prezzo dalla tendenza secondo il giorno in cui rilevo, su ${weeks} ${weeks === 1 ? 'settimana' : 'settimane'}.
+    ${some ? 'In colore i giorni con uno scostamento troppo grande per essere casuale: solo quelli entrano nella previsione.'
+      : weeks < MIN_WEEKS ? `Servono almeno ${MIN_WEEKS} rilevazioni dello stesso giorno perché uno scostamento sia attendibile: per ora sono numeri da guardare.`
+      : 'Nessun giorno si distingue dal rumore: la previsione resta una retta.'}</p>
+    <div class="wdrow">${WD_ORDER.map(cell).join('')}</div>`;
+}
+
+// ---------- vista variante ----------
+function renderVariant(t, v) {
+  const panel = document.getElementById('panel');
+  const {rows, latest, run, best} = summary(v);
+  const pax = t.pax, pp = n => eur(Math.round(n / pax));
+  if (!rows.length) { panel.innerHTML = `<div class="card empty">Nessun dato ancora per «${esc(v.label)}».${EDITABLE ? ' Premi «Aggiorna ora».' : ''}</div>`; return; }
+  const days = [...new Set(rows.map(r => r.checked_at.slice(0, 10)))].sort();
+  const prevDay = days.length > 1 ? days[days.length - 2] : null;
+  const prevRows = prevDay ? rows.filter(r => r.checked_at.startsWith(prevDay)) : [];
+  const prevMap = Object.fromEntries(prevRows.map(r => [key(r), r.price_total]));
+  const delta = prevDay ? best.price_total - minBy(prevRows).price_total : null;
+  const allTime = Math.min(...rows.map(r => r.price_total));
+  const tripKeys = [...new Set(latest.map(r => r.out_date + '|' + r.ret_date))];
+  const since = prevDay ? day(prevDay) : '';
+  const sameRet = !v.separate;
+
+  document.getElementById('panel').innerHTML = `
+    <p class="meta">${v.out_from} → ${v.out_to}, ritorno ${v.ret_from} → ${v.ret_to} · ${t.adults} adulti${t.children ? ' + ' + t.children + ' bambini' : ''} · prezzi totali per ${pax} persone${v.separate ? ' · due biglietti separati' : ''}</p>
+    <div class="card hero">
+      <div><div class="lbl">Miglior offerta</div><div class="price">${eur(best.price_total)}</div>
+        <div class="pp">${pp(best.price_total)} a persona</div><div style="margin-top:10px">${trendChip(delta, since)}</div></div>
+      <div class="legs">
+        <div class="leg"><div class="k">Andata</div><div><div class="t">${esc(best.departure.slice(11))} <span class="d">${arrow(best.route)}</span></div>
+          <div class="d">${dayW(best.out_date)} · ${esc(best.airlines)} · ${stopsTxt(best)}</div></div></div>
+        <div class="leg"><div class="k">Ritorno</div><div><div class="t">${best.ret_departure ? esc(best.ret_departure) + ' → ' + esc(best.ret_arrival) : '–'} <span class="d">${arrow(best.ret_route)}</span></div>
+          <div class="d">${dayW(best.ret_date)}</div></div></div>
+      </div>
+    </div>
+    <div class="kpis">
+      <div class="card kpi"><div class="l">Minimo registrato</div><div class="v">${eur(allTime)}</div><div class="n">${pp(allTime)} a persona</div></div>
+      <div class="card kpi"><div class="l">Offerte confrontate oggi</div><div class="v">${latest.length}</div><div class="n">${esc([...new Set(latest.map(r => r.airlines))].join(', '))}</div></div>
+      <div class="card kpi"><div class="l">Giorni monitorati</div><div class="v">${days.length}</div><div class="n">dal ${day(days[0])}</div></div>
+    </div>
+    <div class="card"><div class="chead"><h2>Andamento del prezzo minimo</h2>
+        <label class="tgl" hidden><input type="checkbox" id="fc" checked> Tendenza</label></div>
+      <p class="hint">${trendHint(v.rows)}<span id="fcnote"></span></p>
+      <div style="position:relative;height:300px"><canvas id="c"></canvas></div>
+      <div class="wd" id="wdays" hidden></div></div>
+    <div class="toolbar"><h2>Tutte le offerte di oggi</h2>
+      ${tripKeys.length > 1 ? '<select id="trip"><option value="">Tutte le date</option>' + tripKeys.map(k => { const [o, r] = k.split('|'); return `<option value="${k}">${day(o)} → ${day(r)}</option>`; }).join('') + '</select>' : ''}
+      <select id="sort"><option value="price">Per prezzo</option><option value="date">Per data di partenza</option></select>
+      <label><input type="checkbox" id="direct"> Solo diretti</label></div>
+    <div class="card tablewrap"><table><thead><tr><th>Totale</th><th>A persona</th><th>Compagnia</th><th>Andata</th><th>Ritorno</th></tr></thead><tbody id="body"></tbody></table></div>`;
+
+  const byTrip = {};
+  v.rows.forEach(r => (byTrip[r.out_date + '|' + r.ret_date] ||= []).push(r));
+  trendChart(Object.entries(byTrip).map(([k, rs]) => { const [o, r] = k.split('|'); return {label: `${day(o)} → ${day(r)}`, rows: rs}; }), v.rows, pp, t.alert_below);
+
+  const draw = () => {
+    const tk = document.getElementById('trip')?.value, directOnly = document.getElementById('direct').checked;
+    const byPrice = document.getElementById('sort').value === 'price';
+    const list = latest.filter(r => (!tk || r.out_date + '|' + r.ret_date === tk) && (!directOnly || r.stops === 0))
+      .sort((a, b) => byPrice ? a.price_total - b.price_total
+        : a.out_date.localeCompare(b.out_date) || b.ret_date.localeCompare(a.ret_date) || a.departure.localeCompare(b.departure)
+          || (a.ret_departure || '').localeCompare(b.ret_departure || '') || a.price_total - b.price_total);
+    const min = list.length ? Math.min(...list.map(r => r.price_total)) : null;
+    const change = r => {
+      if (!prevDay) return '';
+      const p = prevMap[key(r)];
+      if (p == null) return '<small>nuova</small>';
+      const d = r.price_total - p;
+      return d === 0 ? '<small>invariato</small>' : `<small class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${eur(Math.abs(d))}</small>`;
+    };
+    document.getElementById('body').innerHTML = list.length ? list.map(r => `
+      <tr class="${r.price_total === min ? 'best' : ''}"><td class="price" data-l="Totale">${eur(r.price_total)}${r.price_total === min ? '<small class="up" style="color:var(--accent)">più economica</small>' : ''}${change(r)}</td><td data-l="A persona">${pp(r.price_total)}</td>
+        <td data-l="Compagnia">${esc(r.airlines)}<small>${stopsTxt(r)}</small></td>
+        <td data-l="Andata">${dayW(r.out_date)}<small>${esc(r.departure.slice(11))} · ${arrow(r.route)}</small>${legPrice(r.out_price)}</td>
+        <td data-l="Ritorno">${dayW(r.ret_date)}<small>${r.ret_departure ? esc(r.ret_departure) + ' → ' + esc(r.ret_arrival) + ' · ' + arrow(r.ret_route) : 'orario non disponibile'}</small>${legPrice(r.ret_price)}</td></tr>`).join('')
+      : '<tr><td colspan="5" class="empty">Nessuna offerta con questi filtri.</td></tr>';
+  };
+  document.getElementById('direct').onchange = draw;
+  document.getElementById('sort').onchange = draw;
+  document.getElementById('trip')?.addEventListener('change', draw);
+  draw();
+}
+
+// ---------- panoramica del viaggio ----------
+function renderOverview(t) {
+  const panel = document.getElementById('panel');
+  if (!t.variants.length) {
+    panel.innerHTML = `<div class="card empty">Questo viaggio non ha ancora voli da monitorare.${EDITABLE ? '<br><br><button class="primary" onclick="openManage()">Aggiungi un volo</button>' : ''}</div>`;
+    return;
+  }
+  const live = t.variants.filter(v => !v.unavailable);
+  const sums = t.variants.map(v => ({v, s: summary(v)}));
+  const allRows = sums.flatMap(x => x.v.rows);
+  const pp = n => eur(Math.round(n / t.pax));
+  const ordered = [...sums].sort((a, b) => (a.v.unavailable ? 2e9 : a.s.best?.price_total ?? 1e9) - (b.v.unavailable ? 2e9 : b.s.best?.price_total ?? 1e9));
+  panel.innerHTML = `
+    <p class="meta">${t.adults} adulti${t.children ? ' + ' + t.children + ' bambini' : ''} · ${t.variants.length} ${t.variants.length === 1 ? 'volo monitorato' : 'voli monitorati'} · prezzi totali per ${t.pax} persone</p>
+    <div class="ogrid">${ordered.map(({v, s}) => `
+      <button class="card ocard${v.unavailable ? ' off' : ''}" data-v="${esc(v.id)}"${v.unavailable ? ' disabled' : ''}>
+        <div class="ttl">${esc(v.label)}</div>
+        <div class="faint">${esc(fmtDates(v))}</div>
+        ${v.unavailable ? '<div class="rt">nessun volo trovato</div>'
+          : `<div class="rt">${v.out_from} → ${v.out_to} · ritorno ${v.ret_from} → ${v.ret_to}${v.separate ? ' · biglietti separati' : ''}</div>
+             ${s.best ? `<div class="p">${eur(s.best.price_total)}</div><div class="rt">${pp(s.best.price_total)} a persona · ${esc(s.best.airlines)}<br>${dayW(s.best.out_date)} ${esc(s.best.departure.slice(11))} → ${dayW(s.best.ret_date)} ${esc(s.best.ret_departure || '?')}</div>`
+                      : '<div class="rt" style="margin-top:8px">nessun dato ancora</div>'}`}
+      </button>`).join('')}</div>
+    <div class="card"><div class="chead"><h2>Andamento a confronto</h2>
+        <label class="tgl" hidden><input type="checkbox" id="fc" checked> Tendenza</label></div>
+      <p class="hint">${trendHint(allRows)}<span id="fcnote"></span></p>
+      <div style="position:relative;height:300px"><canvas id="c"></canvas></div>
+      <div class="wd" id="wdays" hidden></div></div>
+    <div class="toolbar"><h2>Tutte le offerte di oggi</h2>
+      <select id="ofilter"><option value="">Tutti i voli</option>${byDeparture(live).map(v => `<option value="${esc(v.id)}">${esc(v.label)} · ${esc(fmtDates(v))}</option>`).join('')}</select>
+      <select id="osort"><option value="price">Per prezzo</option><option value="date">Per data di partenza</option></select>
+      <label><input type="checkbox" id="odirect"> Solo diretti</label></div>
+    <div class="card tablewrap"><table><thead><tr><th></th><th>Totale</th><th>A persona</th><th>Compagnia</th><th>Andata</th><th>Ritorno</th></tr></thead><tbody id="obody"></tbody></table></div>`;
+  const offers = live.flatMap(v => summary(v).latest.map(r => ({...r, v})));
+  const drawOffers = () => {
+    const vf = document.getElementById('ofilter').value, direct = document.getElementById('odirect').checked;
+    const byPrice = document.getElementById('osort').value === 'price';
+    const list = offers.filter(r => (!vf || r.v.id === vf) && (!direct || r.stops === 0))
+      .sort((x, y) => byPrice ? x.price_total - y.price_total
+        : x.out_date.localeCompare(y.out_date) || y.ret_date.localeCompare(x.ret_date) || x.departure.localeCompare(y.departure)
+          || (x.ret_departure || '').localeCompare(y.ret_departure || '') || x.price_total - y.price_total);
+    const min = list.length ? Math.min(...list.map(r => r.price_total)) : null;
+    document.getElementById('obody').innerHTML = list.length ? list.map(r => `
+      <tr class="${r.price_total === min ? 'best' : ''}"><td data-l="Volo"><span class="vbadge"><span class="dot" style="background:${colorOf(t.variants.indexOf(r.v))}"></span>${esc(fmtDates(r.v))}</span><small>${esc(r.v.label)}</small></td><td class="price" data-l="Totale">${eur(r.price_total)}${r.price_total === min ? '<small class="up" style="color:var(--accent)">più economica</small>' : ''}</td><td data-l="A persona">${pp(r.price_total)}</td>
+        <td data-l="Compagnia">${esc(r.airlines)}<small>${stopsTxt(r)}</small></td>
+        <td data-l="Andata">${dayW(r.out_date)}<small>${esc(r.departure.slice(11))} · ${arrow(r.route)}</small>${legPrice(r.out_price)}</td>
+        <td data-l="Ritorno">${dayW(r.ret_date)}<small>${r.ret_departure ? esc(r.ret_departure) + ' → ' + esc(r.ret_arrival) + ' · ' + arrow(r.ret_route) : 'orario non disponibile'}</small>${legPrice(r.ret_price)}</td></tr>`).join('')
+      : '<tr><td colspan="6" class="empty">Nessuna offerta con questi filtri.</td></tr>';
+  };
+  ['ofilter', 'osort', 'odirect'].forEach(id => document.getElementById(id).onchange = drawOffers);
+  drawOffers();
+  panel.querySelectorAll('.ocard').forEach(b => b.onclick = () => go(t.id, b.dataset.v));
+  trendChart(sums.map(({v}) => ({label: fullName(v), rows: v.rows})), allRows, pp, t.alert_below);
+}
+
+// ---------- navigazione ----------
+function go(tid, vid) {
+  const t = TRIPS.find(x => x.id === tid) || TRIPS[0];
+  if (!t) { document.getElementById('panel').innerHTML = `<div class="card empty">Nessun viaggio.${EDITABLE ? '<br><br><button class="primary" onclick="openManage()">Crea il primo viaggio</button>' : ''}</div>`; return; }
+  tripId = t.id;
+  viewId = t.variants.some(v => v.id === vid && !v.unavailable) ? vid : 'overview';
+  history.replaceState(null, '', `#${tripId}/${viewId}`);
+  document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', b.dataset.id === tripId));
+  document.getElementById('chips').innerHTML = t.variants.length ? [`<button class="vchip" data-v="overview" aria-selected="${viewId === 'overview'}">Panoramica</button>`]
+    .concat(byDeparture(t.variants).map(v => {
+      if (v.unavailable) return `<button class="vchip off" data-v="${esc(v.id)}" disabled title="Nessun volo trovato nell'ultima rilevazione"><span>${esc(v.label)}</span><span class="vdates">${esc(fmtDates(v))} · nessun volo</span></button>`;
+      const b = summary(v).best; return `<button class="vchip" data-v="${esc(v.id)}" aria-selected="${viewId === v.id}"><span>${esc(v.label)}${b ? `<small>da ${eur(b.price_total)}</small>` : ''}</span><span class="vdates">${esc(fmtDates(v))}</span></button>`; })).join('') : '';
+  document.querySelectorAll('.vchip').forEach(b => b.onclick = () => go(tripId, b.dataset.v));
+  if (viewId === 'overview') renderOverview(t); else renderVariant(t, t.variants.find(v => v.id === viewId));
+}
+
+const stamps = TRIPS.flatMap(t => t.variants.flatMap(v => v.rows.map(r => r.checked_at))).sort();
+document.getElementById('updated').textContent = stamps.length ? 'Aggiornato il ' + new Date(stamps[stamps.length - 1]).toLocaleString('it-IT', {day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'}) : 'Nessun dato';
+document.getElementById('tabs').innerHTML = TRIPS.length > 1 ? TRIPS.map(t => { const b = tripBest(t); return `<button class="tab" data-id="${esc(t.id)}"><b>${esc(t.title)}</b><span>${t.variants.length} ${t.variants.length === 1 ? 'volo' : 'voli'}${b ? ' · da ' + eur(b.price_total) : ''}</span></button>`; }).join('') : '';
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => go(b.dataset.id, 'overview'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => go(tripId, viewId));
+
+// ---------- barra in alto, menu e messaggi ----------
+const actions = document.querySelector('.actions'), toastEl = document.getElementById('toast');
+let toastTimer = null;
+function toast(msg, bad, ms = 3500) {
+  clearTimeout(toastTimer);
+  toastEl.textContent = msg; toastEl.classList.toggle('bad', !!bad); toastEl.hidden = false;
+  if (ms) toastTimer = setTimeout(() => toastEl.hidden = true, ms);
+}
+const initials = n => (String(n).match(/[\p{L}\p{N}]+/gu) || []).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
+if (EDITABLE) {
+  actions.innerHTML = `<button class="iconbtn" id="runbtn" title="Aggiorna i prezzi ora" aria-label="Aggiorna i prezzi ora">↻</button>
+    ${ME.can_edit ? '<button class="iconbtn" id="managebtn" title="Viaggi e voli da monitorare" aria-label="Viaggi e voli da monitorare">＋</button>' : ''}
+    <button class="iconbtn avatar" id="menubtn" aria-haspopup="true" aria-expanded="false" aria-label="Menu">${esc(initials(ME.username))}</button>`;
+  const menu = document.getElementById('menu'), menubtn = document.getElementById('menubtn');
+  menu.innerHTML = `<div class="who"><b>${esc(ME.username)}</b>${esc(ME.family_name || 'nessuna famiglia')}${ME.role === 'admin' ? ' · super-admin' : ''}</div>
+    <button data-a="set">🔔 Notifiche e avvisi</button>
+    ${ME.can_edit ? '<button data-a="manage">✈️ Viaggi e voli</button>' : ''}
+    ${ME.role === 'admin' ? '<button data-a="admin">👥 Famiglie e utenti</button>' : ''}
+    <button data-a="out">↩︎ Esci</button>`;
+  const closeMenu = () => { menu.hidden = true; menubtn.setAttribute('aria-expanded', 'false'); };
+  menubtn.onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; menubtn.setAttribute('aria-expanded', String(!menu.hidden)); };
+  document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
+  menu.onclick = async e => {
+    const a = e.target.closest('button')?.dataset.a;
+    if (!a) return;
+    closeMenu();
+    if (a === 'set') openSettings();
+    else if (a === 'manage') openManage();
+    else if (a === 'admin') openAdmin();
+    else if (a === 'out') { await api('/api/logout', {}).catch(() => {}); location.reload(); }
+  };
+  document.getElementById('runbtn').onclick = () => runNow(null);
+  document.getElementById('managebtn')?.addEventListener('click', () => openManage());
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+} else {
+  actions.innerHTML = '<span class="note">Per aggiungere viaggi o voli avvia <code>server.py</code></span>';
+}
+async function api(path, body) {
+  const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && ME) location.reload();  // sessione scaduta: torna alla pagina di accesso
+  if (!r.ok) throw new Error(j.error || 'errore ' + r.status);
+  return j;
+}
+let running = false;
+async function runNow(only) {
+  if (running) return;
+  const btn = document.getElementById('runbtn');
+  running = true; btn.disabled = true; btn.classList.add('spin');
+  toast('Cerco i prezzi su Google… ci vogliono alcuni minuti', false, 0);
+  try {
+    await api('/api/run', {only});
+    for (;;) {
+      await new Promise(r => setTimeout(r, 3000));
+      const s = await (await fetch('/api/run')).json();
+      if (!s.running) break;
+    }
+    toast('Prezzi aggiornati', false, 0);
+    location.reload();
+  } catch (e) {
+    toast(e.message, true, 6000);
+    running = false; btn.disabled = false; btn.classList.remove('spin');
+  }
+}
+let changed = false;
+const dlg = document.getElementById('dlg');
+document.getElementById('dclose').onclick = () => dlg.close();
+dlg.addEventListener('close', () => { if (changed) location.reload(); });
+async function persist(cfg) {
+  document.getElementById('err')?.replaceChildren();
+  try { await api('/api/config', cfg); CONFIG = cfg; changed = true; return true; }
+  catch (e) { const el = document.getElementById('err'); if (el) el.textContent = e.message; return false; }
+}
+const slug = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'x';
+const uid = base => `${slug(base)}-${Math.random().toString(36).slice(2, 6)}`;
+function armed(btn, fn) {  // conferma a due clic, senza finestre del browser
+  btn.onclick = () => { if (btn.dataset.armed) return fn(); btn.dataset.armed = 1; btn.textContent = 'Sicuro? Clicca ancora'; setTimeout(() => { delete btn.dataset.armed; btn.textContent = 'Elimina'; }, 3500); };
+}
+const hours = '<option value="">qualsiasi</option>' + Array.from({length: 24}, (_, h) => `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`).join('');
+const dateRow = () => `<div class="drow"><label>Andata<input type="date" name="out" required></label><label>Ritorno<input type="date" name="ret" required></label>
+  <label>Partenza andata dalle<select name="hr">${hours}</select></label><button type="button" class="x danger">✕</button></div>`;
+
+function variantForm(tid) {
+  return `<details><summary>＋ Aggiungi un volo da monitorare</summary>
+  <form class="vform" data-trip="${esc(tid)}">
+    <div class="row"><label>Andata da<input name="of" maxlength="3" placeholder="MXP" required></label><label>a<input name="ot" maxlength="3" placeholder="RAK" required></label>
+      <label>Ritorno da<input name="rf" maxlength="3" placeholder="RAK" required></label><label>a<input name="rt" maxlength="3" placeholder="MXP" required></label></div>
+    <div class="note">Aeroporti IATA a 3 lettere. Con aeroporti di ritorno diversi dall'andata (es. andata MXP→RAK e ritorno TUN→MXP) il prezzo è la somma di due biglietti separati.</div>
+    <div class="dates">${dateRow()}</div>
+    <div><button type="button" class="adddate">＋ Aggiungi un'altra coppia di date</button> <span class="note">ogni coppia di date è un volo a parte</span></div>
+    <div class="air">${AIRLINES.map(([c, n]) => `<label><input type="checkbox" name="air" value="${c}" ${DEFAULT_AIR.includes(c) ? 'checked' : ''}>${n}</label>`).join('')}</div>
+    <div><button class="primary" type="submit">Aggiungi e rileva i prezzi</button></div>
+  </form></details>`;
+}
+function initVariantForm(f) {
+  const up = e => e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '');
+  f.querySelectorAll('input[maxlength="3"]').forEach(i => i.addEventListener('input', up));
+  let touched = false;
+  f.rf.addEventListener('input', () => touched = true); f.rt.addEventListener('input', () => touched = true);
+  const auto = () => { if (!touched) { f.rf.value = f.ot.value; f.rt.value = f.of.value; } };
+  f.of.addEventListener('input', auto); f.ot.addEventListener('input', auto);
+  const dates = f.querySelector('.dates');
+  const wire = () => dates.querySelectorAll('.x').forEach(b => b.onclick = () => { if (dates.children.length > 1) b.closest('.drow').remove(); });
+  wire();
+  f.querySelector('.adddate').onclick = () => { dates.insertAdjacentHTML('beforeend', dateRow()); wire(); };
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const code = n => f[n].value.trim().toUpperCase();
+    const base = {out_from: code('of'), out_to: code('ot'), ret_from: code('rf'), ret_to: code('rt')};
+    base.label = base.out_from === base.ret_to && base.out_to === base.ret_from ? `${city(base.out_from)} ⇄ ${city(base.out_to)}`
+      : `${city(base.out_from)} → ${city(base.out_to)}, ritorno ${city(base.ret_from)} → ${city(base.ret_to)}`;
+    const airlines = [...f.querySelectorAll('[name=air]:checked')].map(i => i.value);
+    // ogni coppia di date è un volo a sé da monitorare (non più date sotto lo stesso volo)
+    const vs = [...dates.querySelectorAll('.drow')].map(r => {
+      const d = {out: r.querySelector('[name=out]').value, ret: r.querySelector('[name=ret]').value};
+      const h = r.querySelector('[name=hr]').value; if (h !== '') d.out_from_hour = +h;
+      return {...base, id: uid(base.label), airlines: [...airlines], dates: [d]};
+    });
+    const cfg = structuredClone(CONFIG);
+    cfg.trips.find(t => t.id === f.dataset.trip).variants.push(...vs);
+    if (await persist(cfg)) { changed = false; dlg.close(); runNow(vs.map(v => v.id)); }  // ricarica alla fine runNow
+  };
+}
+function manageHtml() {
+  return CONFIG.trips.map(t => `
+    <section class="card mtrip" data-trip="${esc(t.id)}">
+      <div class="mh"><div><b>${esc(t.title)}</b> <span class="note">${t.adults} adulti${t.children ? ' + ' + t.children + ' bambini' : ''}</span></div>
+        <button class="danger deltrip">Elimina</button></div>
+      ${t.variants.map(v => `<div class="vrow"><div><div>${esc(v.label)}</div><div class="vd">${v.out_from} → ${v.out_to} · ritorno ${v.ret_from} → ${v.ret_to} · ${v.dates.map(d => day(d.out) + '→' + day(d.ret)).join(', ')}</div></div>
+        <button class="danger delvar" data-v="${esc(v.id)}">Elimina</button></div>`).join('') || '<div class="note">Nessun volo ancora.</div>'}
+      ${variantForm(t.id)}
+    </section>`).join('') + `
+    <section class="card"><b>Nuovo viaggio</b>
+      <form id="tripform"><div class="row"><label style="flex:1;min-width:200px">Nome<input name="title" placeholder="es. Viaggio Portogallo" required maxlength="60"></label>
+        <label>Adulti<input name="adults" type="number" min="1" max="9" value="3" style="width:80px"></label>
+        <label>Bambini<input name="children" type="number" min="0" max="8" value="2" style="width:80px"></label></div>
+        <div class="note">Passeggeri uguali per tutti i voli del viaggio (adulti dai 12 anni, bambini 2-11). Massimo 9 in tutto.</div>
+        <div><button class="primary" type="submit">Crea viaggio</button></div></form></section>
+    <div class="err" id="err"></div>`;
+}
+function openManage() {
+  const body = document.getElementById('dbody');
+  body.innerHTML = manageHtml();
+  body.querySelectorAll('.vform').forEach(initVariantForm);
+  body.querySelectorAll('.deltrip').forEach(b => armed(b, async () => {
+    const cfg = structuredClone(CONFIG), id = b.closest('.mtrip').dataset.trip;
+    cfg.trips = cfg.trips.filter(t => t.id !== id);
+    if (await persist(cfg)) openManage();
+  }));
+  body.querySelectorAll('.delvar').forEach(b => armed(b, async () => {
+    const cfg = structuredClone(CONFIG), t = cfg.trips.find(t => t.id === b.closest('.mtrip').dataset.trip);
+    t.variants = t.variants.filter(v => v.id !== b.dataset.v);
+    if (await persist(cfg)) openManage();
+  }));
+  document.getElementById('tripform').onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target, cfg = structuredClone(CONFIG);
+    cfg.trips.push({id: uid(f.title.value), title: f.title.value.trim(), adults: +f.adults.value, children: +f.children.value, variants: []});
+    if (await persist(cfg)) openManage();
+  };
+  if (!dlg.open) dlg.showModal();
+}
+
+// ---------- notifiche push, impostazioni e amministrazione ----------
+const dlg2 = document.getElementById('dlg2');
+let changed2 = false, installPrompt = null;
+document.getElementById('d2close').onclick = () => dlg2.close();
+dlg2.addEventListener('close', () => { if (changed2) location.reload(); });
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
+function openDlg2(title, html, tabs) {
+  document.getElementById('d2title').textContent = title;
+  dlg2.querySelector('.dtabs')?.remove();
+  const b = document.getElementById('d2body');
+  b.innerHTML = html;
+  if (tabs) {
+    b.insertAdjacentHTML('beforebegin', `<div class="dtabs">${tabs.map(t => `<button class="dtab" data-go="${esc(t.id)}">${esc(t.label)}</button>`).join('')}</div>`);
+    const show = id => {
+      dlg2.querySelectorAll('.dtab').forEach(x => x.setAttribute('aria-selected', String(x.dataset.go === id)));
+      b.querySelectorAll('[data-pane]').forEach(x => x.hidden = x.dataset.pane !== id);
+      b.scrollTop = 0;
+    };
+    dlg2.querySelectorAll('.dtab').forEach(x => x.onclick = () => show(x.dataset.go));
+    show(tabs[0].id);
+  }
+  if (!dlg2.open) dlg2.showModal();
+  return b;
+}
+const pushSupported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.isSecureContext;
+const keyBytes = s => Uint8Array.from(atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+// se il service worker non si registra, navigator.serviceWorker.ready non si risolve mai: meglio un errore
+const swReady = () => Promise.race([navigator.serviceWorker.ready,
+  new Promise((_, no) => setTimeout(() => no(new Error('Il servizio di notifica non si è avviato: ricarica la pagina.')), 8000))]);
+const currentSub = async () => pushSupported ? (await swReady()).pushManager.getSubscription() : null;
+async function enablePush() {
+  if (await Notification.requestPermission() !== 'granted') throw new Error('Permesso negato: riattiva le notifiche per questo sito dalle impostazioni del browser.');
+  const reg = await swReady(), old = await reg.pushManager.getSubscription();
+  if (old) await old.unsubscribe();  // una sottoscrizione vecchia può avere un'altra chiave del server
+  const {key} = await (await fetch('/api/push/key')).json();
+  const sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: keyBytes(key)});
+  await api('/api/push/subscribe', sub.toJSON());
+}
+async function disablePush() {
+  const sub = await currentSub();
+  if (sub) { await api('/api/push/unsubscribe', {endpoint: sub.endpoint}); await sub.unsubscribe(); }
+}
+async function renderPush() {
+  const stat = document.getElementById('pstat'), btns = document.getElementById('pbtns'), err = document.getElementById('perr');
+  const run = fn => async () => { err.textContent = ''; try { await fn(); } catch (e) { err.textContent = e.message; } renderPush(); };
+  btns.replaceChildren(); err.textContent = '';
+  const add = (label, fn, cls) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = run(fn); btns.append(b); };
+  if (installPrompt) add('Installa l\'app', async () => { installPrompt.prompt(); installPrompt = null; });
+  stat.textContent = 'Controllo…';
+  if (!pushSupported) {
+    stat.textContent = /iPhone|iPad/.test(navigator.userAgent)
+      ? 'Su iPhone e iPad le notifiche arrivano solo dall\'app installata: tocca Condividi → «Aggiungi alla schermata Home», poi apri Scraperflight dall\'icona.'
+      : !window.isSecureContext ? 'Le notifiche richiedono una connessione sicura (https).'
+      : 'Questo browser non supporta le notifiche.';
+    return;
+  }
+  if (Notification.permission === 'denied') {
+    stat.textContent = 'Hai bloccato le notifiche per questo sito: riattivale dalle impostazioni del browser.';
+    return;
+  }
+  let sub;
+  try { sub = await currentSub(); } catch (e) { stat.textContent = e.message; return; }
+  if (sub) {
+    stat.textContent = '✓ Notifiche attive su questo dispositivo.';
+    add('Invia una prova', async () => {
+      const r = await api('/api/push/test', {});
+      if (!r.sent) throw new Error('Nessuna notifica consegnata: disattiva e riattiva.');
+      toast('Notifica inviata');
+    });
+    add('Disattiva', disablePush);
+  } else {
+    stat.textContent = 'Non attive su questo dispositivo. Ogni telefono o computer va attivato a parte.';
+    add('Attiva le notifiche', enablePush, 'primary');
+  }
+}
+function alertsHtml() {
+  const s = ME.settings;
+  return `<section class="sect" data-pane="avvisi">
+    <p class="note">La soglia è il prezzo totale per tutte le persone del viaggio, sull'offerta più economica fra i suoi voli. Ricevi un avviso quando scende sotto, poi solo se scende ancora. Lo ricevono tutti i membri di ${esc(ME.family_name)} che hanno attivato le notifiche.</p>
+    <label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="al_on" ${s.alerts ? 'checked' : ''}> Avvisi attivi</label>
+    <label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="al_low" ${s.new_low ? 'checked' : ''}> Avvisami anche a ogni nuovo prezzo minimo</label>
+    ${TRIPS.map(t => { const b = tripBest(t); return `<div class="trow"><div><b>${esc(t.title)}</b><div class="note">${b ? 'ora da ' + eur(b.price_total) + ' totali' : 'nessun dato'}</div></div>
+      <label>Avvisa sotto (€ totali)<input type="number" min="1" step="1" inputmode="numeric" data-trip="${esc(t.id)}" value="${t.alert_below ?? ''}" placeholder="nessuna soglia"></label></div>`; }).join('') || '<div class="note">Nessun viaggio.</div>'}
+    <div class="row" style="margin-top:14px"><button class="primary" id="alsave">Salva avvisi</button><span class="err" id="alerr"></span></div></section>`;
+}
+function openSettings() {
+  const tabs = [{id: 'notifiche', label: '🔔 Notifiche'}];
+  if (ME.can_edit) tabs.push({id: 'avvisi', label: '💶 Avvisi di prezzo'});
+  tabs.push({id: 'account', label: '🔑 Password'});
+  openDlg2('Impostazioni', `
+    <section class="sect" data-pane="notifiche"><p class="note" id="pstat"></p><div class="row" id="pbtns"></div><div class="err" id="perr"></div></section>
+    ${ME.can_edit ? alertsHtml() : ''}
+    <section class="sect" data-pane="account">
+      <form id="pwform"><div class="row"><label>Password attuale<input name="cur" type="password" autocomplete="current-password" required></label>
+        <label>Nuova password<input name="new" type="password" autocomplete="new-password" minlength="10" required></label>
+        <label>Ripeti<input name="rep" type="password" autocomplete="new-password" minlength="10" required></label></div>
+        <div class="note">Almeno 10 caratteri. Cambiandola, gli altri dispositivi dovranno accedere di nuovo.</div>
+        <div class="row"><button class="primary" type="submit">Cambia password</button><span class="err" id="pwerr"></span></div></form></section>`, tabs);
+  renderPush();
+  document.getElementById('alsave')?.addEventListener('click', async e => {
+    const er = document.getElementById('alerr'); er.textContent = '';
+    const on = document.getElementById('al_on').checked, low = document.getElementById('al_low').checked, thresholds = {};
+    document.querySelectorAll('[data-trip]').forEach(i => thresholds[i.dataset.trip] = i.value === '' ? null : Math.round(+i.value));
+    e.target.disabled = true;
+    try {
+      await api('/api/settings', {alerts: on, new_low: low, thresholds});
+      ME.settings = {alerts: on, new_low: low};
+      changed2 = true; toast('Avvisi salvati');
+    } catch (x) { er.textContent = x.message; }
+    e.target.disabled = false;
+  });
+  document.getElementById('pwform').onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target, er = document.getElementById('pwerr'); er.textContent = '';
+    if (f.new.value !== f.rep.value) { er.textContent = 'Le due password nuove non coincidono.'; return; }
+    try { await api('/api/password', {current: f.cur.value, new: f.new.value}); f.reset(); toast('Password cambiata'); }
+    catch (x) { er.textContent = x.message; }
+  };
+}
+const genPassword = () => Array.from(crypto.getRandomValues(new Uint8Array(14)), b => 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 54]).join('');
+async function openAdmin(msg) {
+  const d = await (await fetch('/api/admin/data')).json();
+  const famOpts = d.families.map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('');
+  const body = openDlg2('Famiglie e utenti', `
+    <section class="sect" data-pane="famiglie">
+      ${d.families.map(f => `<div class="trow"><div><b>${esc(f.name)}</b> <span class="note">${esc(f.id)} · ${d.users.filter(u => u.family_id === f.id).length} utenti</span></div><button class="danger delfam" data-id="${esc(f.id)}">Elimina</button></div>`).join('') || '<div class="note">Nessuna famiglia.</div>'}
+      <form id="famform" class="row"><label style="flex:1;min-width:200px">Nuova famiglia<input name="name" maxlength="60" required placeholder="es. Famiglia Rossi"></label><button class="primary">Crea famiglia</button></form></section>
+    <section class="sect" data-pane="utenti">
+      <div class="card tablewrap"><table class="plain"><thead><tr><th>Utente</th><th>Famiglia</th><th>Dispositivi</th><th></th></tr></thead><tbody>
+      ${d.users.map(u => `<tr><td>${esc(u.username)}${u.role === 'admin' ? '<span class="pill">super-admin</span>' : ''}</td><td>${esc(u.family_name || '–')}</td><td>${u.devices}</td>
+        <td style="text-align:right"><button class="pwbtn" data-id="${u.id}">Nuova password</button> ${u.id === d.me ? '' : `<button class="danger deluser" data-id="${u.id}">Elimina</button>`}</td></tr>
+        <tr hidden id="pw${u.id}"><td colspan="4"><form class="row pwreset" data-id="${u.id}"><label style="flex:1;min-width:180px">Nuova password per ${esc(u.username)}<input name="pw" minlength="10" required></label><button type="button" class="gen">Genera</button><button class="primary">Imposta</button></form></td></tr>`).join('')}
+      </tbody></table></div>
+      <form id="userform"><div class="row"><label>Nome utente<input name="username" required maxlength="30" autocomplete="off"></label>
+        <label style="flex:1;min-width:180px">Password (min. 10)<input name="password" minlength="10" required autocomplete="off"></label><button type="button" id="gen">Genera</button></div>
+        <div class="row"><label>Ruolo<select name="role"><option value="member">Utente di famiglia</option><option value="admin">Super-admin</option></select></label>
+        <label>Famiglia<select name="family_id"><option value="">–</option>${famOpts}</select></label><button class="primary">Crea utente</button></div></form>
+      <div class="ok" id="admok">${esc(msg || '')}</div><div class="err" id="admerr"></div></section>`,
+    [{id: 'utenti', label: '👥 Utenti'}, {id: 'famiglie', label: '🏠 Famiglie'}]);
+  const fail = e => { document.getElementById('admerr').textContent = e.message; };
+  const act = (path, data, m) => api(path, data).then(() => { changed2 = true; openAdmin(m); }, fail);
+  body.querySelectorAll('.delfam').forEach(b => armed(b, () => act('/api/admin/family/delete', {id: b.dataset.id})));
+  body.querySelectorAll('.deluser').forEach(b => armed(b, () => act('/api/admin/user/delete', {id: +b.dataset.id})));
+  body.querySelectorAll('.pwbtn').forEach(b => b.onclick = () => { const r = document.getElementById('pw' + b.dataset.id); r.hidden = !r.hidden; });
+  body.querySelectorAll('.pwreset').forEach(f => {
+    f.querySelector('.gen').onclick = () => f.pw.value = genPassword();
+    f.onsubmit = e => { e.preventDefault(); act('/api/admin/user/password', {id: +f.dataset.id, password: f.pw.value}, `Password impostata: ${f.pw.value} — comunicala all'utente.`); };
+  });
+  document.getElementById('famform').onsubmit = e => { e.preventDefault(); act('/api/admin/family', {name: e.target.name.value}); };
+  document.getElementById('gen').onclick = () => document.getElementById('userform').password.value = genPassword();
+  document.getElementById('userform').onsubmit = e => {
+    e.preventDefault(); const f = e.target;
+    act('/api/admin/user', {username: f.username.value.trim(), password: f.password.value, role: f.role.value, family_id: f.family_id.value},
+        `Utente «${f.username.value.trim()}» creato. Password: ${f.password.value} — comunicala all'utente.`);
+  };
+}
+
+const [h0, h1] = location.hash.slice(1).split('/');
+go(h0, h1);
+</script></body></html>

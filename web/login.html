@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scraperflight · Accedi</title>
+<link rel="icon" type="image/png" href="/icons/favicon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="theme-color" content="#050912">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--text:#14171f;--muted:#667085;--line:#e4e7ec;--accent:#2563eb;--bad:#b42318}
+@media (prefers-color-scheme:dark){:root{--bg:#0d0f14;--card:#161a22;--text:#eceef3;--muted:#9aa4b5;--line:#272d39;--accent:#7aa7ff;--bad:#f87171}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+dialog{display:block;position:static;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--text);width:min(380px,calc(100vw - 32px));padding:28px 26px;box-shadow:0 20px 60px rgba(0,0,0,.18)}
+h1{font-size:24px;margin:0 0 4px;letter-spacing:-.02em}
+p{margin:0 0 18px;color:var(--muted);font-size:14px}
+form{display:grid;gap:14px}
+label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
+input{font:inherit;font-size:16px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+input:focus{outline:2px solid var(--accent);outline-offset:1px}
+button{font:inherit;font-weight:600;cursor:pointer;border-radius:10px;border:1px solid var(--accent);background:var(--accent);color:#fff;padding:11px 14px}
+button:disabled{opacity:.6;cursor:default}
+.err{color:var(--bad);font-size:14px;min-height:1.3em}
+</style></head><body>
+<dialog open aria-labelledby="t">
+  <img src="/icons/logo.png" alt="" width="96" height="96" style="border-radius:20px;display:block;margin:0 auto 14px">
+  <h1 id="t" style="text-align:center">Scraperflight</h1>
+  <p style="text-align:center">Accedi per vedere i tuoi viaggi.</p>
+  <form id="f">
+    <label>Nome utente<input name="u" autocomplete="username" autocapitalize="none" required autofocus></label>
+    <label>Password<input name="p" type="password" autocomplete="current-password" required></label>
+    <div class="err" id="err" role="alert"></div>
+    <button id="go">Accedi</button>
+  </form>
+</dialog>
+<script>
+document.getElementById('f').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, btn = document.getElementById('go'), err = document.getElementById('err');
+  btn.disabled = true; err.textContent = '';
+  try {
+    const r = await fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({username: f.u.value.trim(), password: f.p.value})});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'errore ' + r.status);
+    location.reload();
+  } catch (x) { err.textContent = x.message; btn.disabled = false; f.p.select(); }
+};
+</script></body></html>
