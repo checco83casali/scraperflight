@@ -80,6 +80,8 @@ h2{font-size:17px;margin:0 0 4px}
 .chead{display:flex;align-items:baseline;gap:12px;justify-content:space-between;flex-wrap:wrap}
 .tgl{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);white-space:nowrap}
 .tgl[hidden]{display:none}
+.bought{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding-top:14px;padding-bottom:14px;margin-bottom:14px}
+.bought form{margin:0}.bought [hidden]{display:none}
 .wd{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
 .wd[hidden]{display:none}
 .wd .hint{margin:0 0 10px}
@@ -240,11 +242,11 @@ function trendChip(delta, since) {
   if (delta === 0) return `<span class="chip flat">invariato da ${since}</span>`;
   return `<span class="chip ${delta > 0 ? 'bad' : 'good'}">${delta > 0 ? '▲' : '▼'} ${eur(Math.abs(delta))} da ${since}</span>`;
 }
-function drawChart(type, labels, datasets, opts) {
+function drawChart(type, labels, datasets, opts, plugins = []) {
   if (chart) chart.destroy();
   Chart.defaults.color = css('--muted');
   Chart.defaults.font.family = 'system-ui,-apple-system,sans-serif';
-  chart = new Chart(document.getElementById('c'), {type, data: {labels, datasets}, options: Object.assign({maintainAspectRatio: false}, opts)});
+  chart = new Chart(document.getElementById('c'), {type, data: {labels, datasets}, options: Object.assign({maintainAspectRatio: false}, opts), plugins});
 }
 
 // ---------- grafico dell'andamento (un punto per ogni rilevazione) ----------
@@ -356,7 +358,21 @@ function dayLine(m, from, to) {   // un punto al giorno, raccordati in una curva
   return out;
 }
 
-function trendChart(series, allRows, pp, thr) {
+// riga verticale nel giorno in cui ho comprato i biglietti
+const boughtLines = marks => ({id: 'bought', afterDatasetsDraw({ctx, chartArea: a, scales}) {
+  ctx.save();
+  ctx.lineWidth = 2; ctx.font = '600 12px system-ui,-apple-system,sans-serif'; ctx.textBaseline = 'top';
+  marks.forEach((m, i) => {
+    const x = scales.x.getPixelForValue(m.x), text = `Acquisto ${dayMs(m.x)}`, left = x + 6 + ctx.measureText(text).width > a.right;
+    ctx.strokeStyle = ctx.fillStyle = m.color;
+    ctx.beginPath(); ctx.moveTo(x, a.top); ctx.lineTo(x, a.bottom); ctx.stroke();
+    ctx.textAlign = left ? 'right' : 'left';
+    ctx.fillText(text, x + (left ? -6 : 6), a.bottom - 18 - i * 16);  // scritte sfalsate se le date sono vicine
+  });
+  ctx.restore();
+}});
+
+function trendChart(series, allRows, pp, thr, bought = []) {
   const toggle = document.getElementById('fc'), note = document.getElementById('fcnote'), wdBox = document.getElementById('wdays');
   const live = series.map((s, i) => ({...s, color: colorOf(i), pts: seriesPoints(s.rows)})).filter(s => s.pts.length);
   if (!live.length) return;
@@ -368,8 +384,9 @@ function trendChart(series, allRows, pp, thr) {
     return end > lastX ? {...m, s, end} : null;
   }).filter(Boolean);
   const show = fits.length && (!toggle || toggle.checked);
-  const maxX = show ? Math.max(...fits.map(f => f.end)) : lastX;
-  const minX = Math.min(...live.map(s => s.pts[0].x));
+  const marks = bought.map(b => ({x: Date.parse(b.date + 'T12:00'), color: b.color || css('--text')}));
+  const maxX = Math.max(show ? Math.max(...fits.map(f => f.end)) : lastX, ...marks.map(m => m.x));  // l'acquisto resta sempre visibile
+  const minX = Math.min(...live.map(s => s.pts[0].x), ...marks.map(m => m.x));
 
   const datasets = live.map(s => ({
     label: s.label, data: s.pts, borderColor: s.color, backgroundColor: s.color,
@@ -392,9 +409,9 @@ function trendChart(series, allRows, pp, thr) {
                                     label: c => `${c.dataset.label}: ${eur(c.parsed.y)}${c.dataset.fc ? '' : ` (${pp(c.parsed.y)} a persona)`}`}}},
     scales: {y: {beginAtZero: true, ticks: {callback: x => eur(x)}, grid: {color: css('--line')}},
              x: {type: 'linear', min: minX, max: maxX, grid: {display: false},
-                 ticks: {maxTicksLimit: 7, autoSkip: true, maxRotation: 0, callback: dayMs}}}});
+                 ticks: {maxTicksLimit: 7, autoSkip: true, maxRotation: 0, callback: dayMs}}}}, [boughtLines(marks)]);
 
-  if (toggle) { toggle.closest('.tgl').hidden = !fits.length; toggle.onchange = () => trendChart(series, allRows, pp, thr); }
+  if (toggle) { toggle.closest('.tgl').hidden = !fits.length; toggle.onchange = () => trendChart(series, allRows, pp, thr, bought); }
   if (note) {
     const bts = fits.map(f => backtest(f.s.rows, lastX)).filter(Boolean);
     let txt = '';
@@ -425,6 +442,35 @@ function renderWeekdays(el, wds) {
       : weeks < MIN_WEEKS ? `Servono almeno ${MIN_WEEKS} rilevazioni dello stesso giorno perché uno scostamento sia attendibile: per ora sono numeri da guardare.`
       : 'Nessun giorno si distingue dal rumore: la previsione non ha oscillazioni settimanali.'}</p>
     <div class="wdrow">${WD_ORDER.map(cell).join('')}</div>`;
+}
+
+// ---------- acquisto dei biglietti ----------
+const today = () => new Date().toLocaleDateString('sv-SE');  // AAAA-MM-GG nell'ora locale
+function boughtHtml(v) {
+  const done = v.bought_on, canEdit = EDITABLE && ME.can_edit;
+  if (!done && !canEdit) return '';
+  const label = done ? `🎫 Biglietti acquistati il <b>${new Date(done + 'T12:00').toLocaleDateString('it-IT', {day: 'numeric', month: 'long', year: 'numeric'})}</b>` : '';
+  return `<div class="card bought">${label ? `<span>${label}</span>` : ''}
+    ${canEdit ? `<button id="bopen"${done ? '' : ' class="primary"'}>${done ? 'Modifica' : '🎫 Ho comprato i biglietti'}</button>
+    <form id="bform" class="row" hidden><label>Data di acquisto<input type="date" name="day" value="${esc(done || today())}" max="${today()}" required></label>
+      <button class="primary" type="submit">Salva</button>${done ? '<button type="button" class="danger" id="bdel">Elimina</button>' : ''}</form>` : ''}</div>`;
+}
+function initBought(t, v) {
+  const open = document.getElementById('bopen'), form = document.getElementById('bform');
+  if (!open) return;
+  const save = async date => {
+    try { await api('/api/bought', {id: v.id, date}); } catch (e) { toast(e.message, true, 6000); return; }
+    v.bought_on = date;
+    // anche in CONFIG, altrimenti un salvataggio da «Viaggi e voli» cancellerebbe la data
+    const cv = CONFIG.trips.find(x => x.id === t.id)?.variants.find(x => x.id === v.id);
+    if (cv) { if (date) cv.bought_on = date; else delete cv.bought_on; }
+    toast(date ? 'Data di acquisto salvata' : 'Data di acquisto eliminata');
+    go(t.id, v.id);
+  };
+  open.onclick = () => { open.hidden = true; form.hidden = false; };
+  form.onsubmit = e => { e.preventDefault(); save(form.day.value); };
+  const del = document.getElementById('bdel');
+  if (del) armed(del, () => save(null));
 }
 
 // ---------- vista variante ----------
@@ -460,6 +506,7 @@ function renderVariant(t, v) {
       <div class="card kpi"><div class="l">Offerte confrontate oggi</div><div class="v">${latest.length}</div><div class="n">${esc([...new Set(latest.map(r => r.airlines))].join(', '))}</div></div>
       <div class="card kpi"><div class="l">Giorni monitorati</div><div class="v">${days.length}</div><div class="n">dal ${day(days[0])}</div></div>
     </div>
+    ${boughtHtml(v)}
     <div class="card"><div class="chead"><h2>Andamento del prezzo minimo</h2>
         <label class="tgl" hidden><input type="checkbox" id="fc" checked> Tendenza</label></div>
       <p class="hint">${trendHint(v.rows)}<span id="fcnote"></span></p>
@@ -473,7 +520,8 @@ function renderVariant(t, v) {
 
   const byTrip = {};
   v.rows.forEach(r => (byTrip[r.out_date + '|' + r.ret_date] ||= []).push(r));
-  trendChart(Object.entries(byTrip).map(([k, rs]) => { const [o, r] = k.split('|'); return {label: `${day(o)} → ${day(r)}`, rows: rs}; }), v.rows, pp, t.alert_below);
+  trendChart(Object.entries(byTrip).map(([k, rs]) => { const [o, r] = k.split('|'); return {label: `${day(o)} → ${day(r)}`, rows: rs}; }), v.rows, pp, t.alert_below, v.bought_on ? [{date: v.bought_on}] : []);
+  initBought(t, v);
 
   const draw = () => {
     const tk = document.getElementById('trip')?.value, directOnly = document.getElementById('direct').checked;
@@ -555,7 +603,8 @@ function renderOverview(t) {
   ['ofilter', 'osort', 'odirect'].forEach(id => document.getElementById(id).onchange = drawOffers);
   drawOffers();
   panel.querySelectorAll('.ocard').forEach(b => b.onclick = () => go(t.id, b.dataset.v));
-  trendChart(sums.map(({v}) => ({label: fullName(v), rows: v.rows})), allRows, pp, t.alert_below);
+  trendChart(sums.map(({v}) => ({label: fullName(v), rows: v.rows})), allRows, pp, t.alert_below,
+    t.variants.flatMap((v, i) => v.bought_on ? [{date: v.bought_on, color: colorOf(i)}] : []));
 }
 
 // ---------- navigazione ----------

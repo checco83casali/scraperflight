@@ -56,6 +56,7 @@ def build_data(rows, family=None):
                 "out_from": v["out_from"], "out_to": v["out_to"], "ret_from": v["ret_from"], "ret_to": v["ret_to"],
                 "separate": not (v["out_from"] == v["ret_to"] and v["out_to"] == v["ret_from"]),
                 "dates": v["dates"],
+                "bought_on": v.get("bought_on"),
                 "unavailable": is_unavailable(attempts.get(v["id"], []), any(r[2] == v["id"] for r in rows)),
                 "rows": [dict(zip(COLUMNS, r)) for r in rows if r[2] == v["id"]],
             })

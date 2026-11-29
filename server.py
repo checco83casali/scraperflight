@@ -218,6 +218,19 @@ class Handler(BaseHTTPRequestHandler):
             config.save(dict(full, trips=others + mine))
             return self._json(200, {"ok": True})
 
+        if path == "/api/bought":  # data di acquisto dei biglietti; senza data la cancella
+            full = config.load()
+            v = next((v for t in full["trips"] if fam and t.get("family") == fam
+                      for v in t["variants"] if v["id"] == body.get("id")), None)
+            if v is None:
+                return self._json(400, {"error": "volo non trovato"})
+            if body.get("date"):
+                v["bought_on"] = body["date"]
+            else:
+                v.pop("bought_on", None)
+            config.save(full)  # controlla anche il formato della data
+            return self._json(200, {"ok": True})
+
         if path == "/api/settings":  # avvisi della famiglia
             if not fam:
                 return self._json(403, {"error": "serve una famiglia"})

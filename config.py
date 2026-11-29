@@ -9,6 +9,7 @@ PATH = Path(__file__).parent / "config.json"
 SLUG = re.compile(r"^[a-z0-9-]{1,40}$")
 AIRPORT = re.compile(r"^[A-Z]{3}$")
 AIRLINE = re.compile(r"^[A-Z0-9]{2}$")
+DAY = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
 
 def load():
@@ -37,6 +38,11 @@ def validate(cfg):
             seen.add(v["id"])
             if not str(v.get("label", "")).strip() or len(v["label"]) > 80:
                 raise ValueError("nome volo non valido")
+            b = v.get("bought_on")  # data di acquisto dei biglietti (facoltativa)
+            if b is not None:
+                if not (isinstance(b, str) and DAY.match(b)):
+                    raise ValueError("data di acquisto non valida")
+                date.fromisoformat(b)
             for k in ("out_from", "out_to", "ret_from", "ret_to"):
                 if not AIRPORT.match(v.get(k, "")):
                     raise ValueError(f"aeroporto non valido: {k}")
